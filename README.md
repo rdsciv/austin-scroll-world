@@ -27,30 +27,25 @@ Inspired by the viral [scroll-world](https://github.com/oso95/scroll-world) skil
 | **Engine** | Vanilla JS blob-seek scrubber (framework-agnostic) |
 | **Weather** | Live Austin atmosphere via [Open-Meteo](https://open-meteo.com/) (no API key) |
 
-### Live weather atmosphere
+### Live weather + Sweatometer
 
-The page pulls **current conditions for Austin, TX** and layers:
+**Always live** from [Open-Meteo](https://open-meteo.com/) for Austin, TX — no fake rain when it’s clear.
 
-| Mood | Effect |
-|------|--------|
-| Drizzle / rain / heavy rain | Canvas rain + cool veil |
-| Thunderstorm | Rain + lightning flashes + synthesized thunder |
-| Snow | Soft falling flakes |
-| Fog | Drift mist overlay |
-| Overcast / partly cloudy | Subtle sky dimming |
+| When live data says… | You get… |
+|----------------------|----------|
+| **Clear / hot** (today’s normal) | Warm haze veil + **Sweatometer** (NOAA heat index + humidity) |
+| Rain / heavy rain | Canvas rain |
+| Thunderstorm | Rain + lightning + thunder |
+| Fog / snow | Mist / flakes |
 
-A small **weather badge** (top-right / bottom on phones) shows the live label, temp °C/°F, and precip. Refreshes every 10 minutes. Respects `prefers-reduced-motion` (no particles).
+The **Sweatometer** panel shows:
 
-**Demo overrides** (force a mood without waiting on the sky):
+- Live air temp °F  
+- **Heat index** (NOAA formula from temp + RH)  
+- **Humidity %**  
+- A 0–100 sweat score (chill → melting) with labels like *Sweaty*, *Sweltering*, *Nuclear*
 
-```
-https://rdsciv.github.io/austin-scroll-world/?wx=rain
-https://rdsciv.github.io/austin-scroll-world/?wx=storm
-https://rdsciv.github.io/austin-scroll-world/?wx=snow
-https://rdsciv.github.io/austin-scroll-world/?wx=fog
-```
-
-Also: `drizzle`, `heavy`, `cloudy`, `clear`. First click unlocks audio for thunder.
+Refreshes every 10 minutes. Green **Live** pulse on the panel.
 
 ---
 

@@ -121,7 +121,8 @@
       connectors: [],
     });
 
-    // Live Austin weather (rain, storms, fog, …). Demo: ?wx=rain | storm | snow | fog
+    // Live Austin weather (Open-Meteo) — sweatometer for heat index + humidity;
+    // rain/storm FX only when it is actually raining / storming.
     if (typeof mountAustinWeather === 'function') {
       mountAustinWeather();
     }
