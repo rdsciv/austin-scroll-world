@@ -25,6 +25,32 @@ Inspired by the viral [scroll-world](https://github.com/oso95/scroll-world) skil
 | **Palette** | Burnt orange · limestone · turquoise · coral · oak · dusk navy |
 | **Clips** | 7 × 10s · 1080p · scrub-optimized H.264 |
 | **Engine** | Vanilla JS blob-seek scrubber (framework-agnostic) |
+| **Weather** | Live Austin atmosphere via [Open-Meteo](https://open-meteo.com/) (no API key) |
+
+### Live weather atmosphere
+
+The page pulls **current conditions for Austin, TX** and layers:
+
+| Mood | Effect |
+|------|--------|
+| Drizzle / rain / heavy rain | Canvas rain + cool veil |
+| Thunderstorm | Rain + lightning flashes + synthesized thunder |
+| Snow | Soft falling flakes |
+| Fog | Drift mist overlay |
+| Overcast / partly cloudy | Subtle sky dimming |
+
+A small **weather badge** (top-right / bottom on phones) shows the live label, temp °C/°F, and precip. Refreshes every 10 minutes. Respects `prefers-reduced-motion` (no particles).
+
+**Demo overrides** (force a mood without waiting on the sky):
+
+```
+https://rdsciv.github.io/austin-scroll-world/?wx=rain
+https://rdsciv.github.io/austin-scroll-world/?wx=storm
+https://rdsciv.github.io/austin-scroll-world/?wx=snow
+https://rdsciv.github.io/austin-scroll-world/?wx=fog
+```
+
+Also: `drizzle`, `heavy`, `cloudy`, `clear`. First click unlocks audio for thunder.
 
 ---
 

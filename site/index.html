@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Austin, TX — a day in the world</title>
-  <meta name="description" content="Scroll to fly through Austin — lake, tacos, BBQ, music, bats, skyline." />
+  <meta name="description" content="Scroll to fly through Austin — lake, tacos, BBQ, music, bats, skyline. Live weather atmosphere from Open-Meteo." />
   <style>
     :root, .sw-root {
       --sw-bg: #F4EDE3;
@@ -19,6 +19,7 @@
   <div id="world"></div>
 
   <script src="scrub-engine.js"></script>
+  <script src="weather-fx.js"></script>
   <script>
     mountScrollWorld(document.getElementById('world'), {
       brand: { name: 'Austin, TX', href: '#top' },
@@ -119,6 +120,11 @@
       ],
       connectors: [],
     });
+
+    // Live Austin weather (rain, storms, fog, …). Demo: ?wx=rain | storm | snow | fog
+    if (typeof mountAustinWeather === 'function') {
+      mountAustinWeather();
+    }
   </script>
 </body>
 </html>
