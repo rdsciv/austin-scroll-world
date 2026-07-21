@@ -1,0 +1,22 @@
+# Local scratch / generation
+work/*.codex.log
+work/*.json
+work/*.err
+work/_tmp_*
+work/*.jpg
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Secrets
+.env
+.env.*
+**/FAL_KEY*
+
+# Heavy media lives in docs/ for GitHub Pages (don't duplicate)
+/assets/
+site/assets
+/work/

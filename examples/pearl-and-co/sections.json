@@ -1,0 +1,76 @@
+{
+  "brand": "Pearl & Co.",
+  "pitch": "a bubble tea company, from leaf to last sip",
+  "bg": "#F5EDE0",
+  "ink": "#241d2b",
+  "accent": "#9B7EBD",
+  "sections": [
+    {
+      "id": "farm",
+      "label": "The Farms",
+      "subject": "Terraced tea hills with tiny clay farmers picking leaves into bamboo baskets, a small drying shed, steam rising from a clay kiln, morning mist, matcha-green terraces",
+      "eyebrow": "From leaf to last sip",
+      "title": "It starts in the hills.",
+      "body": "Single-origin leaves, hand-picked at dawn before the heat softens the oils.",
+      "tags": ["Single-origin", "Hand-picked"],
+      "accent": "#8FB98A",
+      "focal": "the drying shed doorway"
+    },
+    {
+      "id": "kitchen",
+      "label": "Pearl Kitchen",
+      "subject": "A cozy open kitchen with oversized cauldrons of caramel-brown tapioca pearls simmering, wooden spoons, sugar sacks, steam, a clay cook tasting from a ladle",
+      "eyebrow": "Slow-cooked pearls",
+      "title": "The kitchen never cools.",
+      "body": "Pearls rolled and simmered in small batches until they bounce just right.",
+      "tags": ["Fresh-cooked", "Small batch"],
+      "accent": "#C88A5A",
+      "focal": "the largest cauldron"
+    },
+    {
+      "id": "shop",
+      "label": "Flagship Shop",
+      "subject": "A pastel clay storefront with taro awning, string lights, a busy counter pouring layered drinks into clear cups, tiny customers on stools, matcha and plum accents",
+      "eyebrow": "The neighborhood stop",
+      "title": "Poured to order.",
+      "body": "Walk up, watch the layers settle, leave with something cold and exact.",
+      "tags": ["Made to order"],
+      "accent": "#9B7EBD",
+      "focal": "the pour at the counter"
+    },
+    {
+      "id": "delivery",
+      "label": "On the Move",
+      "subject": "A miniature city street with pastel delivery scooters carrying insulated bags, map pins floating above, soft evening light, cream roads, plum shadows",
+      "eyebrow": "30-minute radius",
+      "title": "Still cold when it arrives.",
+      "body": "Scooters fan out from the shop so the ice never has time to quit.",
+      "tags": ["30-min delivery"],
+      "accent": "#3A2E48",
+      "focal": "the lead scooter"
+    },
+    {
+      "id": "plaza",
+      "label": "Community Plaza",
+      "subject": "A clay courtyard with benches, string lights, friends sharing drinks, a small stage, potted plants, warm golden hour light pooling on cream stone",
+      "eyebrow": "Stay a while",
+      "title": "Where the evening collects.",
+      "body": "Same cups, longer conversations — the plaza is half the product.",
+      "tags": ["Open late"],
+      "accent": "#C88A5A",
+      "focal": "the central bench circle"
+    },
+    {
+      "id": "finale",
+      "label": "The Cup",
+      "subject": "A single oversized hero bubble-tea cup floating on cream space with soft contact shadow, layered taro and caramel tones, a few tapioca pearls orbiting like moons, no building",
+      "eyebrow": "And it all pours into",
+      "title": "One perfect cup.",
+      "body": "Order the classic. Or invent your own. Either way, it starts here.",
+      "tags": [],
+      "accent": "#9B7EBD",
+      "focal": "the hero cup",
+      "cta": true
+    }
+  ]
+}

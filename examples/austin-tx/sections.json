@@ -1,0 +1,87 @@
+{
+  "brand": "Austin, TX",
+  "pitch": "a day in Austin — lake, tacos, BBQ, music, bats, skyline",
+  "bg": "#F4EDE3",
+  "ink": "#1D3557",
+  "accent": "#BF5700",
+  "sections": [
+    {
+      "id": "lake",
+      "label": "Lady Bird Lake",
+      "subject": "Lady Bird Lake at sunrise — turquoise water, tiny clay paddleboarders and kayakers, live-oak trees on the shore, Congress Avenue bridge in the distance, soft morning mist, limestone banks",
+      "eyebrow": "Wake up on the water",
+      "title": "The city starts on the lake.",
+      "body": "Paddleboards, trail runs, and that first hit of sun off the water.",
+      "tags": ["Sunrise", "Trail"],
+      "accent": "#2A9D8F",
+      "focal": "the paddleboarders mid-lake"
+    },
+    {
+      "id": "tacos",
+      "label": "Breakfast Tacos",
+      "subject": "A pastel food-truck plaza with a classic Austin taco truck, picnic tables, tiny clay locals with coffee and foil-wrapped breakfast tacos, paper napkins fluttering, warm morning light, live-oak shade",
+      "eyebrow": "The real religion",
+      "title": "Breakfast tacos first.",
+      "body": "Egg, bacon, salsa verde — the official morning handshake of Austin.",
+      "tags": ["Tacos", "Local"],
+      "accent": "#E07A5F",
+      "focal": "the taco truck window"
+    },
+    {
+      "id": "bbq",
+      "label": "BBQ Pit",
+      "subject": "A classic Texas smokehouse with massive clay smokers billowing soft white smoke, butcher paper piles of brisket and ribs, a long picnic table, burnt-orange accents, oak wood stacks, warm afternoon light",
+      "eyebrow": "Low and slow",
+      "title": "Where the smoke does the talking.",
+      "body": "Brisket that waited twelve hours so you didn't have to.",
+      "tags": ["Brisket", "Post oak"],
+      "accent": "#BF5700",
+      "focal": "the open smoker lid"
+    },
+    {
+      "id": "soco",
+      "label": "South Congress",
+      "subject": "South Congress Avenue miniature strip — quirky boutique storefronts, a vintage neon-style marquee shape without letters, food trucks, scooters, tiny shoppers, live-oak trees, pastel facades, warm late-afternoon light",
+      "eyebrow": "Keep it weird",
+      "title": "SoCo does its own thing.",
+      "body": "Vintage finds, food trucks, and sidewalks that never take themselves too seriously.",
+      "tags": ["Shopping", "Weird"],
+      "accent": "#5B8C5A",
+      "focal": "the main storefront porch"
+    },
+    {
+      "id": "music",
+      "label": "Live Music",
+      "subject": "An intimate clay dive-bar music venue with a tiny stage, string lights, a drum kit and guitar, packed audience of clay figures, warm amber interior glow, beer bottles as props, night-time outside the windows",
+      "eyebrow": "Live music capital",
+      "title": "Every night has a stage.",
+      "body": "Red River to 6th Street — someone is always plugged in.",
+      "tags": ["Live", "Local bands"],
+      "accent": "#E07A5F",
+      "focal": "the stage under string lights"
+    },
+    {
+      "id": "bats",
+      "label": "Congress Bats",
+      "subject": "Congress Avenue Bridge at dusk — a clay bridge over turquoise-dark water, a swirling cloud of tiny purple-black bats rising into a coral and navy sunset sky, spectators on the banks with picnic blankets, Austin skyline silhouettes",
+      "eyebrow": "Dusk ritual",
+      "title": "1.5 million neighbors take flight.",
+      "body": "When the sun drops, the bridge exhales bats into a painted sky.",
+      "tags": ["Bats", "Sunset"],
+      "accent": "#1D3557",
+      "focal": "the rising bat column"
+    },
+    {
+      "id": "skyline",
+      "label": "Skyline",
+      "subject": "A hero Austin skyline miniature at blue hour — clay skyscrapers with warm window lights, Lady Bird Lake reflection, a small State Capitol dome glow, burnt-orange sky leftover, soft contact shadow, no people, centered city island",
+      "eyebrow": "End of the day",
+      "title": "Austin, all lit up.",
+      "body": "Lake, smoke, songs, and a skyline that looks better from the trail.",
+      "tags": [],
+      "accent": "#BF5700",
+      "focal": "the glowing skyline center",
+      "cta": true
+    }
+  ]
+}

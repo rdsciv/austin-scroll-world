@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Austin, TX — a day in the world</title>
+  <meta name="description" content="Scroll to fly through Austin — lake, tacos, BBQ, music, bats, skyline." />
+  <style>
+    :root, .sw-root {
+      --sw-bg: #F4EDE3;
+      --sw-ink: #1D3557;
+      --sw-ink-soft: #5a6b7d;
+      --sw-accent: #BF5700;
+    }
+  </style>
+</head>
+<body>
+  <div id="top"></div>
+  <div id="world"></div>
+
+  <script src="scrub-engine.js"></script>
+  <script>
+    mountScrollWorld(document.getElementById('world'), {
+      brand: { name: 'Austin, TX', href: '#top' },
+      cta: { label: 'Plan a day', href: '#skyline' },
+      hint: 'scroll to fly in',
+      diveScroll: 1.4,
+      connScroll: 0.9,
+      crossfade: 0.08,
+      sections: [
+        {
+          id: 'lake', label: 'Lady Bird Lake',
+          still: 'assets/lake.webp',
+          clip: 'assets/vid/lake.mp4',
+          clipMobile: 'assets/vid/lake-m.mp4',
+          accent: '#2A9D8F',
+          scroll: 1.6, linger: 0.4,
+          eyebrow: 'Wake up on the water',
+          title: 'The city starts on the lake.',
+          body: 'Paddleboards, trail runs, and that first hit of sun off the water.',
+          tags: ['Sunrise', 'Trail'],
+        },
+        {
+          id: 'tacos', label: 'Breakfast Tacos',
+          still: 'assets/tacos.webp',
+          clip: 'assets/vid/tacos.mp4',
+          clipMobile: 'assets/vid/tacos-m.mp4',
+          accent: '#E07A5F',
+          scroll: 1.4, linger: 0.4,
+          eyebrow: 'The real religion',
+          title: 'Breakfast tacos first.',
+          body: 'Egg, bacon, salsa verde — the official morning handshake of Austin.',
+          tags: ['Tacos', 'Local'],
+        },
+        {
+          id: 'bbq', label: 'BBQ Pit',
+          still: 'assets/bbq.webp',
+          clip: 'assets/vid/bbq.mp4',
+          clipMobile: 'assets/vid/bbq-m.mp4',
+          accent: '#BF5700',
+          scroll: 1.5, linger: 0.45,
+          eyebrow: 'Low and slow',
+          title: 'Where the smoke does the talking.',
+          body: "Brisket that waited twelve hours so you didn't have to.",
+          tags: ['Brisket', 'Post oak'],
+        },
+        {
+          id: 'soco', label: 'South Congress',
+          still: 'assets/soco.webp',
+          clip: 'assets/vid/soco.mp4',
+          clipMobile: 'assets/vid/soco-m.mp4',
+          accent: '#5B8C5A',
+          scroll: 1.4, linger: 0.35,
+          eyebrow: 'Keep it weird',
+          title: 'SoCo does its own thing.',
+          body: "Vintage finds, food trucks, and sidewalks that never take themselves too seriously.",
+          tags: ['Shopping', 'Weird'],
+        },
+        {
+          id: 'music', label: 'Live Music',
+          still: 'assets/music.webp',
+          clip: 'assets/vid/music.mp4',
+          clipMobile: 'assets/vid/music-m.mp4',
+          accent: '#E07A5F',
+          scroll: 1.5, linger: 0.4,
+          eyebrow: 'Live music capital',
+          title: 'Every night has a stage.',
+          body: 'Red River to 6th Street — someone is always plugged in.',
+          tags: ['Live', 'Local bands'],
+        },
+        {
+          id: 'bats', label: 'Congress Bats',
+          still: 'assets/bats.webp',
+          clip: 'assets/vid/bats.mp4',
+          clipMobile: 'assets/vid/bats-m.mp4',
+          accent: '#1D3557',
+          scroll: 1.6, linger: 0.45,
+          eyebrow: 'Dusk ritual',
+          title: '1.5 million neighbors take flight.',
+          body: 'When the sun drops, the bridge exhales bats into a painted sky.',
+          tags: ['Bats', 'Sunset'],
+        },
+        {
+          id: 'skyline', label: 'Skyline',
+          still: 'assets/skyline.webp',
+          clip: 'assets/vid/skyline.mp4',
+          clipMobile: 'assets/vid/skyline-m.mp4',
+          accent: '#BF5700',
+          scroll: 1.8, linger: 0.5,
+          eyebrow: 'End of the day',
+          title: 'Austin, all lit up.',
+          body: 'Lake, smoke, songs, and a skyline that looks better from the trail.',
+          tags: [],
+          cta: {
+            primary: { label: 'Plan a day', href: '#' },
+            secondary: { label: 'Keep it weird', href: '#' },
+          },
+        },
+      ],
+      connectors: [],
+    });
+  </script>
+</body>
+</html>
