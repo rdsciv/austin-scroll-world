@@ -138,12 +138,14 @@ function mountScrollWorld(container, config) {
   // segment scenes
   SEGMENTS.forEach(s => {
     const scene = el('div', 'sw-scene'); scene.style.setProperty('--sw-accent', s.accent || '');
+    scene.style.visibility = 'hidden';
     const img = el('img', 'sw-scene__still'); img.alt = ''; img.decoding = 'async'; img.loading = 'lazy';
     const poster = (isMobile() && s.stillM) ? s.stillM : s.still;
     if (poster) img.src = poster;
     scene.appendChild(img); stage.appendChild(scene);
-    s.el = scene; s.img = img; s.video = null; s.hasClip = false;
-    s.loading = false; s.ready = false; s.cur = 0; s.target = 0; s.visible = false;
+    s.el = scene; s.img = img; s.video = null; s.hasClip = false; s.blobUrl = null;
+    s.loading = false; s.loadGen = 0; s.ready = false; s.cur = 0; s.target = 0; s.visible = false;
+    s.lastOp = -1; s.lastZ = ''; s.fps = 24; s.frameDur = 1 / 24;
   });
 
   // per-section copy / route / nav
@@ -195,55 +197,139 @@ function mountScrollWorld(container, config) {
     window.scrollTo({ top: seg.start + (seg.end - seg.start) * 0.5, behavior: reduce ? 'auto' : 'smooth' });
   }
 
+  // Prefetch only the active segment + immediate neighbours. Far clips are unloaded
+  // so at most ~2–3 decoders stay warm — the main smoothness win on multi-scene pages.
+  const LOAD_PAD = 0.85;   // vh of headroom before/after a segment to start loading
+  const KEEP_PAD = 2.2;    // unload once this far away (hysteresis > LOAD_PAD)
+
   function loadClip(s) {
     // Under prefers-reduced-motion we never load the clips at all — the stills stay up
     // and simply cross-dissolve as you scroll. No scrubbed video motion, no decode cost.
-    if (reduce || s.loading || !s.clip) return;
+    if (reduce || s.loading || s.hasClip || !s.clip) return;
     s.loading = true;
+    const gen = ++s.loadGen;
     // Serve the lighter mobile encode on phones when one was provided.
     const url = (isMobile() && s.clipM) ? s.clipM : s.clip;
     fetch(url).then(r => r.ok ? r.blob() : Promise.reject(new Error('404')))
       .then(blob => {
+        // Stale response: segment was unloaded (or re-requested) while downloading.
+        if (gen !== s.loadGen) return;
         const v = document.createElement('video');
         v.className = 'sw-scene__video';
         v.muted = true; v.playsInline = true; v.preload = 'auto';
+        v.disableRemotePlayback = true;
         v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
-        v.src = URL.createObjectURL(blob);
-        v.addEventListener('loadedmetadata', () => { s.ready = true; read(); });
+        v.setAttribute('webkit-playsinline', '');
+        const blobUrl = URL.createObjectURL(blob);
+        s.blobUrl = blobUrl;
+        v.src = blobUrl;
+        v.addEventListener('loadedmetadata', () => {
+          if (gen !== s.loadGen || s.video !== v) return;
+          s.fps = 24;
+          s.frameDur = 1 / 24;
+          s.ready = true;
+          // Land on the current scroll target immediately so we don't flash frame 0.
+          try {
+            const t = clamp(s.target, 0, 0.999) * (v.duration || 1);
+            v.currentTime = t;
+            s.cur = s.target;
+          } catch (e) {}
+          scheduleRead();
+        });
         // Reveal the video (hide the still poster) only once a real frame has
         // painted — on iOS a seeked-but-never-played muted video stays blank, so
         // hiding the still on metadata alone would flash an empty scene.
-        v.addEventListener('seeked', () => { s.el.classList.add('has-clip'); }, { once: true });
-        v.addEventListener('loadeddata', () => { try { v.pause(); } catch (e) {} if (userReady) primeVideo(v); });
+        v.addEventListener('seeked', () => {
+          if (gen === s.loadGen && s.video === v) s.el.classList.add('has-clip');
+        }, { once: true });
+        v.addEventListener('loadeddata', () => {
+          if (gen !== s.loadGen || s.video !== v) return;
+          try { v.pause(); } catch (e) {}
+          if (userReady) primeVideo(v);
+        });
         s.el.appendChild(v); s.video = v; s.hasClip = true;
-      }).catch(() => { s.loading = false; });
+      }).catch(() => {
+        if (gen === s.loadGen) s.loading = false;
+      });
   }
+
+  function unloadClip(s) {
+    if (!s.hasClip && !s.loading) return;
+    s.loadGen++;           // invalidate any in-flight fetch / metadata callbacks
+    s.loading = false;
+    s.ready = false;
+    s.hasClip = false;
+    s.cur = s.target;
+    if (s.video) {
+      try {
+        s.video.pause();
+        s.video.removeAttribute('src');
+        s.video.load();
+      } catch (e) {}
+      s.video.remove();
+      s.video = null;
+    }
+    if (s.blobUrl) {
+      try { URL.revokeObjectURL(s.blobUrl); } catch (e) {}
+      s.blobUrl = null;
+    }
+    s.el.classList.remove('has-clip');
+  }
+
+  let lastY = -1;
+  let lastHintOp = -1;
+  let lastScrollBar = -1;
 
   function read() {
     const y = window.scrollY || window.pageYOffset;
-    const fade = CROSSFADE * vh;
+    lastY = y;
+    const fade = Math.max(CROSSFADE * vh, 1);
     let ci = 0;
     for (let i = 0; i < NSEG; i++) if (y >= SEGMENTS[i].start) ci = i;
 
     for (let i = 0; i < NSEG; i++) {
       const s = SEGMENTS[i];
-      if (y > s.start - 1.6 * vh && y < s.end + 1.6 * vh) loadClip(s);
-      const local = clamp((y - s.start) / (s.end - s.start), 0, 1);
+      const nearLoad = y > s.start - LOAD_PAD * vh && y < s.end + LOAD_PAD * vh;
+      const nearKeep = y > s.start - KEEP_PAD * vh && y < s.end + KEEP_PAD * vh;
+      if (nearLoad) loadClip(s);
+      else if (!nearKeep) unloadClip(s);
+
+      const span = Math.max(s.end - s.start, 1);
+      const local = clamp((y - s.start) / span, 0, 1);
       s.target = s.linger ? lingerEase(local, s.linger) : local;
       let outside = 0;
       if (y < s.start) outside = s.start - y; else if (y > s.end) outside = y - s.end;
       const op = smooth(1 - outside / fade);
-      s.el.style.opacity = op; s.visible = op > 0.001;
-      s.el.style.zIndex = (i === ci) ? '120' : String(100 + Math.round(op * 10));
-      if (!s.hasClip || !s.ready) {
-        const sc = reduce ? 1 : 1.03 + local * 0.14;
-        s.img.style.transform = `translateX(${stageX - 2}vw) scale(${sc.toFixed(3)})`;
+      const vis = op > 0.001;
+      s.visible = vis;
+
+      // Skip style writes when nothing changed — style thrash is a big scrub jank source.
+      if (Math.abs(op - s.lastOp) > 0.002) {
+        s.lastOp = op;
+        s.el.style.opacity = op;
+        s.el.style.visibility = vis ? 'visible' : 'hidden';
+      } else if (!vis && s.lastOp !== 0) {
+        s.lastOp = 0;
+        s.el.style.opacity = 0;
+        s.el.style.visibility = 'hidden';
       }
+
+      const z = vis ? ((i === ci) ? '120' : String(100 + Math.round(op * 10))) : '0';
+      if (z !== s.lastZ) { s.lastZ = z; s.el.style.zIndex = z; }
+
+      if (vis && (!s.hasClip || !s.ready)) {
+        const sc = reduce ? 1 : 1.03 + local * 0.14;
+        s.img.style.transform = `translate3d(${stageX - 2}vw,0,0) scale(${sc.toFixed(3)})`;
+      }
+
+      // Off-stage: park the scrub head on the target so re-entry seeks once, not a long lerp.
+      if (!vis) s.cur = s.target;
     }
 
     for (let i = 0; i < N; i++) {
       const seg = SECTIONS[i]._seg;
-      const pr = clamp((y - seg.start) / (seg.end - seg.start), 0, 1);
+      const span = Math.max(seg.end - seg.start, 1);
+      const pr = clamp((y - seg.start) / span, 0, 1);
       const before = y < seg.start, after = y > seg.end;
       let cop;
       if (i === 0) cop = after ? 0 : smooth(1 - pr / 0.62);            // greets on landing
@@ -251,7 +337,7 @@ function mountScrollWorld(container, config) {
       else cop = (before || after) ? 0 : smooth(1 - Math.abs(pr - 0.5) / 0.5);
       const c = copies[i];
       c.style.opacity = cop;
-      c.style.transform = reduce ? 'none' : `translateY(${(0.5 - pr) * 4}vh)`;
+      c.style.transform = reduce ? 'none' : `translate3d(0,${((0.5 - pr) * 4).toFixed(3)}vh,0)`;
       c.style.pointerEvents = cop > 0.5 ? 'auto' : 'none';
     }
 
@@ -264,27 +350,73 @@ function mountScrollWorld(container, config) {
       nav.querySelectorAll('.sw-nav__item').forEach((n, k) => n.classList.toggle('is-active', k === near));
       container.style.setProperty('--sw-accent', SECTIONS[near].accent || '');
     }
-    scrollbarFill.style.transform = `scaleX(${clamp(y / (totalW * vh))})`;
-    hint.style.opacity = clamp(1 - y / (0.5 * vh));
-    if (particles) particles.style.transform = `translate3d(0, ${-y * 0.05}px, 0)`;
+    const sb = clamp(y / (totalW * vh));
+    if (Math.abs(sb - lastScrollBar) > 0.001) {
+      lastScrollBar = sb;
+      scrollbarFill.style.transform = `scaleX(${sb})`;
+    }
+    const hop = clamp(1 - y / (0.5 * vh));
+    if (Math.abs(hop - lastHintOp) > 0.01) {
+      lastHintOp = hop;
+      hint.style.opacity = hop;
+    }
+    if (particles && particles.childNodes.length) {
+      particles.style.transform = `translate3d(0, ${(-y * 0.04).toFixed(1)}px, 0)`;
+    }
     ticking = false;
   }
 
-  function raf() {
-    const eps = isMobile() ? 0.02 : 0.008;   // coarser seek step on phones = fewer decodes
+  function scheduleRead() {
+    if (!ticking) { ticking = true; requestAnimationFrame(read); }
+  }
+
+  function scrub() {
+    // Frame-quantized seeks: never thrash the decoder mid-frame. Adaptive lerp
+    // catches up on fast flicks, eases when near the target so motion feels continuous.
+    // The scrub head (cur) always tracks the scroll target; only the decoder write is
+    // coalesced on `seeking` so flicks can't pile up unfinished seeks.
+    const mobile = isMobile();
     for (let i = 0; i < NSEG; i++) {
       const s = SEGMENTS[i];
-      if (!s.hasClip || !s.ready || !s.video) continue;
-      // Never queue a seek while the decoder is still resolving the last one.
-      // On phones a fast flick would otherwise pile up seeks and freeze the clip;
-      // cur keeps lerping, so we snap to the latest target the moment it's free.
+      if (!s.visible || !s.hasClip || !s.ready || !s.video) continue;
+
+      const err = s.target - s.cur;
+      if (Math.abs(err) < 0.00015) {
+        s.cur = s.target;
+      } else if (reduce) {
+        s.cur = s.target;
+      } else {
+        // Base follow + distance boost (fast scroll) + slight mobile damping
+        const k = Math.min(1, (mobile ? 0.28 : 0.34) + Math.abs(err) * 2.4);
+        s.cur += err * k;
+      }
+
       if (s.video.seeking) continue;
-      if (!s.visible && Math.abs(s.cur - s.target) < 0.002) continue;
-      s.cur += (s.target - s.cur) * (reduce ? 1 : 0.18);
+
       const dur = s.video.duration || 1;
-      const t = clamp(s.cur, 0, 0.999) * dur;
-      if (Math.abs(s.video.currentTime - t) > eps) { try { s.video.currentTime = t; } catch (e) {} }
+      const frame = s.frameDur || (1 / 24);
+      // Desktop: half-frame steps (smoother). Mobile: full frame (cheaper seeks).
+      const quant = mobile ? frame : frame * 0.5;
+      let t = clamp(s.cur, 0, 0.999) * dur;
+      t = Math.round(t / quant) * quant;
+      // Keep away from the exact end (some decoders stick / throw).
+      if (t > dur - 0.001) t = Math.max(0, dur - 0.001);
+
+      if (Math.abs(s.video.currentTime - t) >= quant * 0.85) {
+        try {
+          if (typeof s.video.fastSeek === 'function' && mobile) s.video.fastSeek(t);
+          else s.video.currentTime = t;
+        } catch (e) {}
+      }
     }
+  }
+
+  function raf() {
+    // Re-sample scroll every frame while the wheel/trackpad is moving so the
+    // scrub head never lags a full event-coalesced frame behind the scrollbar.
+    const y = window.scrollY || window.pageYOffset;
+    if (y !== lastY) read();
+    scrub();
     requestAnimationFrame(raf);
   }
 
@@ -306,9 +438,10 @@ function mountScrollWorld(container, config) {
   window.addEventListener('pointerdown', onFirstGesture, { once: true, passive: true });
   window.addEventListener('touchstart', onFirstGesture, { once: true, passive: true });
 
-  // Particles are a per-frame cost we can't afford alongside video scrubbing on a phone.
-  seedParticles(particles, reduce || coarse);
-  window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(read); } }, { passive: true });
+  // Particles are decorative only — skip on touch and on reduced-motion. Desktop
+  // gets a light set; video scrub is always the priority.
+  seedParticles(particles, reduce || coarse || isMobile());
+  window.addEventListener('scroll', scheduleRead, { passive: true });
   // Mobile browsers fire `resize` every time the URL bar slides in/out. Re-running
   // layout() there rebuilds the track height and yanks the scroll position, so on
   // touch we ignore height-only changes and only relayout when the width actually
@@ -318,7 +451,7 @@ function mountScrollWorld(container, config) {
     if (coarse && window.innerWidth === laidOutW) return;
     layout();
   }
-  window.addEventListener('resize', onResize);
+  window.addEventListener('resize', onResize, { passive: true });
   window.addEventListener('orientationchange', layout);
   window.addEventListener('load', layout);
   layout();
@@ -339,14 +472,15 @@ function mountScrollWorld(container, config) {
 function seedParticles(host, reduce) {
   if (!host || reduce) return;
   const kinds = ['dot', 'dot', 'ring'];
-  const seeds = [7, 23, 41, 58, 71, 88, 12, 34, 52, 66, 83, 95, 18, 29, 47, 63, 77, 91, 5, 38, 55, 69, 82, 97];
-  for (let k = 0; k < 20; k++) {
+  const seeds = [7, 23, 41, 58, 71, 88, 12, 34, 52, 66, 83, 95];
+  // Keep this sparse — each animated particle is a compositor tax next to video scrub.
+  for (let k = 0; k < 8; k++) {
     const s = document.createElement('span');
     s.className = 'sw-pt sw-pt--' + kinds[k % kinds.length];
     s.style.left = seeds[k % seeds.length] + 'vw';
     s.style.top = ((seeds[(k * 3) % seeds.length] * 1.3) % 100) + 'vh';
     s.style.setProperty('--sw-sc', (0.5 + ((seeds[(k * 5) % seeds.length] % 60) / 60) * 1.1).toFixed(2));
-    const dur = 14 + (seeds[(k * 7) % seeds.length] % 22);
+    const dur = 16 + (seeds[(k * 7) % seeds.length] % 18);
     s.style.animationDuration = dur + 's';
     s.style.animationDelay = (-(seeds[(k * 2) % seeds.length] % dur)) + 's';
     host.appendChild(s);
@@ -376,17 +510,18 @@ function injectCSS() {
   .sw-brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--sw-ink);}
   .sw-brand__mark{width:24px;height:28px;border-radius:7px 7px 10px 10px;background:linear-gradient(160deg,var(--sw-accent),color-mix(in srgb,var(--sw-accent) 60%,#000));box-shadow:0 6px 14px color-mix(in srgb,var(--sw-accent) 40%,transparent);}
   .sw-brand__name{font-family:var(--sw-font-display);font-weight:700;font-size:1.1rem;}
-  .sw-nav{display:flex;gap:4px;padding:5px;background:color-mix(in srgb,#fff 55%,transparent);backdrop-filter:blur(10px);border:1px solid color-mix(in srgb,var(--sw-accent) 16%,transparent);border-radius:999px;}
-  .sw-nav__item{font:inherit;font-size:.82rem;color:var(--sw-ink-soft);border:0;background:transparent;cursor:pointer;padding:7px 14px;border-radius:999px;transition:color .25s,background .25s;}
+  .sw-nav{display:flex;gap:4px;padding:5px;background:rgba(255,255,255,.78);border:1px solid color-mix(in srgb,var(--sw-accent) 16%,transparent);border-radius:999px;}
+  .sw-nav__item{font:inherit;font-size:.82rem;color:var(--sw-ink-soft);border:0;background:transparent;cursor:pointer;padding:7px 14px;border-radius:999px;transition:color .2s,background .2s;}
   .sw-nav__item:hover{color:var(--sw-ink);} .sw-nav__item.is-active{color:#fff;background:var(--sw-accent);}
   .sw-topcta{text-decoration:none;font-weight:600;font-size:.9rem;color:#fff;background:var(--sw-ink);padding:10px 20px;border-radius:999px;white-space:nowrap;}
-  .sw-stage{position:fixed;inset:0;z-index:10;pointer-events:none;}
-  .sw-scene{position:absolute;inset:0;opacity:0;overflow:hidden;will-change:opacity;}
+  .sw-stage{position:fixed;inset:0;z-index:10;pointer-events:none;contain:strict;}
+  .sw-scene{position:absolute;inset:0;opacity:0;overflow:hidden;contain:strict;transform:translateZ(0);}
   .sw-scene__video,.sw-scene__still{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 42%;}
-  .sw-scene__still{will-change:transform;} .sw-scene.has-clip .sw-scene__still{opacity:0;} .sw-scene__video{z-index:1;}
+  .sw-scene__still{transform:translateZ(0);} .sw-scene.has-clip .sw-scene__still{opacity:0;pointer-events:none;}
+  .sw-scene__video{z-index:1;transform:translateZ(0);backface-visibility:hidden;}
   .sw-copylayer{position:fixed;inset:0;z-index:20;pointer-events:none;}
   .sw-copylayer::before{content:"";position:absolute;inset:0;width:min(58vw,780px);background:linear-gradient(90deg,var(--sw-bg) 0%,color-mix(in srgb,var(--sw-bg) 82%,transparent) 34%,color-mix(in srgb,var(--sw-bg) 40%,transparent) 62%,transparent 100%);}
-  .sw-copy{position:absolute;left:clamp(18px,5vw,64px);top:50%;transform:translateY(-50%);width:min(42vw,460px);opacity:0;will-change:opacity,transform;}
+  .sw-copy{position:absolute;left:clamp(18px,5vw,64px);top:50%;transform:translate3d(0,-50%,0);width:min(42vw,460px);opacity:0;}
   .sw-copy__num{font-family:ui-monospace,Menlo,monospace;font-size:.74rem;letter-spacing:.12em;color:var(--sw-ink-soft);}
   .sw-copy__eyebrow{display:block;margin-top:18px;font-family:var(--sw-font-display);font-weight:700;font-size:.8rem;letter-spacing:.16em;text-transform:uppercase;color:var(--sw-accent);}
   .sw-copy__title{font-family:var(--sw-font-display);font-weight:700;color:var(--sw-ink);font-size:clamp(2rem,4.4vw,3.5rem);line-height:1.03;margin:12px 0 0;letter-spacing:-.01em;text-shadow:0 2px 20px color-mix(in srgb,var(--sw-bg) 70%,transparent);}
@@ -403,7 +538,7 @@ function injectCSS() {
   .sw-route__dot i{width:9px;height:9px;border-radius:50%;background:color-mix(in srgb,var(--sw-accent) 40%,transparent);transition:transform .3s,background .3s,box-shadow .3s;}
   .sw-route__dot:hover i{transform:scale(1.25);background:var(--sw-accent);}
   .sw-route__dot.is-active i{background:var(--sw-accent);transform:scale(1.4);box-shadow:0 0 0 5px color-mix(in srgb,var(--sw-accent) 22%,transparent);}
-  .sw-route__label{position:absolute;right:24px;top:50%;transform:translateY(-50%) translateX(6px);white-space:nowrap;font-size:.78rem;font-weight:600;color:var(--sw-ink);background:color-mix(in srgb,#fff 85%,transparent);backdrop-filter:blur(6px);padding:5px 11px;border-radius:999px;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;border:1px solid color-mix(in srgb,var(--sw-accent) 14%,transparent);}
+  .sw-route__label{position:absolute;right:24px;top:50%;transform:translateY(-50%) translateX(6px);white-space:nowrap;font-size:.78rem;font-weight:600;color:var(--sw-ink);background:rgba(255,255,255,.9);padding:5px 11px;border-radius:999px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;border:1px solid color-mix(in srgb,var(--sw-accent) 14%,transparent);}
   .sw-route__dot:hover .sw-route__label,.sw-route__dot.is-active .sw-route__label{opacity:1;transform:translateY(-50%) translateX(0);}
   .sw-hint{position:fixed;left:50%;bottom:26px;z-index:30;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:10px;font-size:.76rem;letter-spacing:.14em;text-transform:uppercase;color:var(--sw-ink-soft);transition:opacity .3s;}
   .sw-hint i{width:22px;height:34px;border-radius:12px;border:2px solid color-mix(in srgb,var(--sw-ink) 28%,transparent);position:relative;}
