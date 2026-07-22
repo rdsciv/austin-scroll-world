@@ -29,18 +29,18 @@ Inspired by the viral [scroll-world](https://github.com/oso95/scroll-world) skil
 
 ### Live weather + Sweatometer
 
-Scroll is the product. Weather is a **tiny HUD chip** (top-right) — not a panel, not a full-screen overlay on clear days.
+Scroll is the product. Weather is a **micro HUD chip** (top-right) — temp + sweat label only. No panel, no full-screen layer on clear/hot days (the usual Austin case), so scrub FPS stays clean.
 
 Live from [Open-Meteo](https://open-meteo.com/) for Austin, TX:
 
 | When live data says… | You get… |
 |----------------------|----------|
-| Clear / hot (usual) | Mini **Sweatometer** chip only (temp + sweat label + thin meter) |
-| Rain / heavy rain | Canvas rain |
+| Clear / hot (usual) | Micro **Sweatometer** chip only (`98° · Sweltering`) |
+| Rain / heavy rain | Lazy-mounted canvas rain |
 | Thunderstorm | Rain + lightning + thunder |
 | Fog / snow | Mist / flakes |
 
-Hover the chip for full detail (NOAA heat index, RH, score). Demo override: `?wx=rain|storm|…`. Refreshes every 10 min.
+Full detail (NOAA heat index, RH, score) is in the chip tooltip. Demo override: `?wx=rain|storm|…`. Refreshes every 10 min.
 
 ---
 

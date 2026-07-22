@@ -121,8 +121,8 @@
       connectors: [],
     });
 
-    // Tiny HUD sweatometer + live rain/storm FX only when WMO says so.
-    // Scroll-scrub is the product — weather stays out of the way.
+    // Micro sweatometer HUD only. Particle FX mounts only when live WMO says wet.
+    // Clear/hot days add zero full-screen layers so scroll-scrub keeps the GPU.
     if (typeof mountAustinWeather === 'function') {
       mountAustinWeather();
     }

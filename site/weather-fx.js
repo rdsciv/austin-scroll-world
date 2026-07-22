@@ -1,16 +1,17 @@
 /* ============================================================================
    weather-fx — live Austin weather for scroll-world
    ----------------------------------------------------------------------------
-   Scroll is the hero. This layer stays out of the way:
-     · Tiny HUD chip (Sweatometer) — temp + sweat score, nothing more
-     · Rain/storm/snow/fog particles only when live WMO says so
-     · No full-screen heat haze / blur animations (those kill scrub FPS)
-   Open-Meteo, no API key. Optional demo override: ?wx=rain|storm|…
+   Scroll-scrub is the product. Weather must never compete with it:
+     · Tiny HUD chip only (temp + sweat label) — no panel, no meters that own the page
+     · No full-screen canvas / veil / haze on clear days (zero GPU cost when dry)
+     · Rain/storm/snow/fog particles mount lazily only when live WMO says so
+     · pointer-events: none everywhere; no scroll / layout side effects
+   Open-Meteo, no API key. Demo: ?wx=rain|storm|fog|snow|drizzle|heavy|clear
    ========================================================================== */
 (function (global) {
   'use strict';
 
-  const AUSTIN = { lat: 30.2672, lon: -97.7431, name: 'Austin, TX' };
+  const AUSTIN = { lat: 30.2672, lon: -97.7431 };
 
   function classify(code, precipMm) {
     const c = Number(code) || 0;
@@ -28,35 +29,19 @@
   }
 
   const LABELS = {
-    clear: 'Clear',
-    partly: 'Partly cloudy',
-    cloudy: 'Overcast',
-    fog: 'Fog',
-    drizzle: 'Drizzle',
-    rain: 'Rain',
-    heavy: 'Heavy rain',
-    snow: 'Snow',
-    storm: 'Thunderstorm',
+    clear: 'Clear', partly: 'Partly cloudy', cloudy: 'Overcast', fog: 'Fog',
+    drizzle: 'Drizzle', rain: 'Rain', heavy: 'Heavy rain', snow: 'Snow', storm: 'Thunderstorm',
   };
 
-  /** NOAA heat index (°F) from air temp °F + RH %. */
   function heatIndexF(tF, rh) {
     const T = Number(tF);
     const R = Math.max(0, Math.min(100, Number(rh)));
     if (!isFinite(T) || !isFinite(R)) return T;
-    if (T < 80) {
-      return T + 0.05 * R * 0.01 * Math.max(0, T - 70);
-    }
+    if (T < 80) return T + 0.05 * R * 0.01 * Math.max(0, T - 70);
     let HI =
-      -42.379 +
-      2.04901523 * T +
-      10.14333127 * R -
-      0.22475541 * T * R -
-      0.00683783 * T * T -
-      0.05481717 * R * R +
-      0.00122874 * T * T * R +
-      0.00085282 * T * R * R -
-      0.00000199 * T * T * R * R;
+      -42.379 + 2.04901523 * T + 10.14333127 * R - 0.22475541 * T * R -
+      0.00683783 * T * T - 0.05481717 * R * R + 0.00122874 * T * T * R +
+      0.00085282 * T * R * R - 0.00000199 * T * T * R * R;
     if (R < 13 && T >= 80 && T <= 112) {
       HI -= ((13 - R) / 4) * Math.sqrt((17 - Math.abs(T - 95)) / 17);
     } else if (R > 85 && T >= 80 && T <= 87) {
@@ -65,7 +50,6 @@
     return HI;
   }
 
-  /** 0–100 sweat score from heat index + humidity. */
   function sweatScore(hiF, rh, tF) {
     const hiPart = Math.max(0, Math.min(100, ((hiF - 80) / 35) * 100));
     const rhPart = Math.max(0, Math.min(100, ((rh - 15) / 70) * 100));
@@ -84,70 +68,67 @@
     return 'Broiling';
   }
 
+  function needsParticles(mood) {
+    return mood === 'drizzle' || mood === 'rain' || mood === 'heavy' ||
+      mood === 'storm' || mood === 'snow' || mood === 'fog';
+  }
+
   function injectCSS() {
     if (document.getElementById('wx-css')) return;
     const s = document.createElement('style');
     s.id = 'wx-css';
     s.textContent = `
-      /* FX layer: never intercept scroll / pointer */
-      .wx-root{position:fixed;inset:0;z-index:35;pointer-events:none;overflow:hidden;}
+      /* Full-screen FX only exists while raining/etc. Never captures input. */
+      .wx-root{position:fixed;inset:0;z-index:15;pointer-events:none;overflow:hidden;
+        contain:strict;isolation:isolate;}
       .wx-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;}
       .wx-veil{position:absolute;inset:0;opacity:0;transition:opacity .8s ease;
         background:linear-gradient(180deg,rgba(20,30,50,.18),rgba(20,30,50,.08) 40%,rgba(20,30,50,.22));}
       .wx-fog{position:absolute;inset:-10%;opacity:0;transition:opacity 1.2s ease;
         background:
-          radial-gradient(ellipse 80% 50% at 20% 70%,rgba(255,255,255,.55),transparent 60%),
-          radial-gradient(ellipse 70% 45% at 80% 40%,rgba(240,245,255,.5),transparent 55%),
-          radial-gradient(ellipse 90% 40% at 50% 100%,rgba(220,230,240,.55),transparent 50%);
-        filter:blur(18px);animation:wx-fog-drift 28s ease-in-out infinite alternate;}
+          radial-gradient(ellipse 80% 50% at 20% 70%,rgba(255,255,255,.5),transparent 60%),
+          radial-gradient(ellipse 70% 45% at 80% 40%,rgba(240,245,255,.45),transparent 55%),
+          radial-gradient(ellipse 90% 40% at 50% 100%,rgba(220,230,240,.5),transparent 50%);
+        filter:blur(16px);animation:wx-fog-drift 28s ease-in-out infinite alternate;}
       @keyframes wx-fog-drift{from{transform:translate3d(-2%,1%,0) scale(1)}to{transform:translate3d(3%,-2%,0) scale(1.05)}}
       .wx-flash{position:absolute;inset:0;background:#eef6ff;opacity:0;mix-blend-mode:screen;pointer-events:none;}
 
-      /* —— Tiny Sweatometer HUD chip (does not own the page) —— */
-      .wx-badge{position:fixed;top:clamp(58px,8.5vh,78px);right:clamp(10px,2vw,22px);z-index:55;
-        pointer-events:none;display:flex;align-items:center;gap:8px;
-        padding:6px 10px 6px 8px;border-radius:999px;
-        font:600 .7rem/1.15 ui-rounded,system-ui,sans-serif;letter-spacing:.01em;
+      /* —— Micro Sweatometer HUD (top-right chip only) —— */
+      .wx-badge{position:fixed;top:clamp(52px,7.5vh,72px);right:clamp(10px,1.8vw,20px);z-index:55;
+        pointer-events:none;user-select:none;
+        display:inline-flex;align-items:center;gap:6px;
+        padding:4px 9px 4px 7px;border-radius:999px;
+        font:700 .65rem/1 ui-rounded,system-ui,sans-serif;letter-spacing:.01em;
         color:var(--sw-ink,#1D3557);
-        background:color-mix(in srgb,#fff 76%,transparent);
-        border:1px solid color-mix(in srgb,var(--sw-accent,#BF5700) 22%,transparent);
-        backdrop-filter:blur(10px);box-shadow:0 6px 20px rgba(29,53,87,.1);
-        max-width:min(46vw,220px);opacity:.92;transition:opacity .25s,border-color .3s;}
-      .wx-badge.is-loading{opacity:.5}
-      .wx-badge.is-error{opacity:.65}
-      .wx-badge[data-sweat="high"]{border-color:color-mix(in srgb,#e85d04 50%,transparent)}
-      .wx-badge[data-sweat="max"]{border-color:color-mix(in srgb,#d00000 48%,transparent)}
-      .wx-badge__dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;
-        background:linear-gradient(135deg,#f9c74f,#e85d04);
-        box-shadow:0 0 0 2px color-mix(in srgb,#e85d04 18%,transparent)}
+        background:rgba(255,255,255,.78);
+        border:1px solid color-mix(in srgb,var(--sw-accent,#BF5700) 20%,transparent);
+        box-shadow:0 4px 14px rgba(29,53,87,.08);
+        max-width:min(42vw,168px);opacity:.9;
+        /* no backdrop-filter — expensive over scrubbing video */}
+      .wx-badge.is-loading{opacity:.45}
+      .wx-badge.is-error{opacity:.55}
+      .wx-badge[data-sweat="high"]{border-color:color-mix(in srgb,#e85d04 45%,transparent)}
+      .wx-badge[data-sweat="max"]{border-color:color-mix(in srgb,#d00000 42%,transparent)}
+      .wx-badge__dot{width:6px;height:6px;border-radius:50%;flex-shrink:0;
+        background:linear-gradient(135deg,#f9c74f,#e85d04)}
       .wx-badge[data-sweat="max"] .wx-badge__dot{background:linear-gradient(135deg,#f9844a,#d00000)}
       .wx-badge[data-mood="rain"] .wx-badge__dot,
       .wx-badge[data-mood="heavy"] .wx-badge__dot,
       .wx-badge[data-mood="drizzle"] .wx-badge__dot{background:linear-gradient(135deg,#8ecae6,#2A9D8F)}
       .wx-badge[data-mood="storm"] .wx-badge__dot{background:linear-gradient(135deg,#9b8cff,#6c63ff)}
       .wx-badge[data-mood="snow"] .wx-badge__dot{background:linear-gradient(135deg,#fff,#8ecae6)}
-      .wx-badge__meta{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}
-      .wx-badge__row{display:flex;align-items:baseline;gap:6px;min-width:0}
-      .wx-badge__temp{font-size:.82rem;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
-      .wx-badge__tag{font-size:.68rem;font-weight:700;opacity:.78;white-space:nowrap;
-        overflow:hidden;text-overflow:ellipsis}
-      .wx-badge__track{height:3px;border-radius:999px;margin-top:3px;overflow:hidden;
-        background:linear-gradient(90deg,#8ecae6 0%,#90be6d 22%,#f9c74f 48%,#f9844a 72%,#d00000 100%);
-        opacity:.85}
-      .wx-badge__fill{display:block;height:100%;width:0%;
-        background:transparent;border-right:2px solid var(--sw-ink,#1D3557);
-        box-shadow:1px 0 0 rgba(255,255,255,.45);
-        transition:width .8s cubic-bezier(.2,.8,.2,1)}
+      .wx-badge[data-mood="fog"] .wx-badge__dot{background:linear-gradient(135deg,#cfd8e3,#9aa8b8)}
+      .wx-badge__temp{font-size:.78rem;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+      .wx-badge__tag{font-size:.62rem;font-weight:700;opacity:.72;white-space:nowrap;
+        overflow:hidden;text-overflow:ellipsis;max-width:7.5em}
+      .wx-badge__sep{opacity:.28;font-weight:500}
       @media (max-width:860px){
-        .wx-badge{top:auto;bottom:calc(72px + env(safe-area-inset-bottom));right:12px;
-          max-width:min(58vw,200px);padding:5px 9px 5px 7px}
-        .wx-badge__temp{font-size:.78rem}
-        .wx-badge__tag{font-size:.64rem}
+        .wx-badge{top:auto;bottom:calc(18px + env(safe-area-inset-bottom));right:12px;
+          max-width:min(50vw,150px);padding:4px 8px 4px 6px}
       }
       @media (prefers-reduced-motion:reduce){
         .wx-fog{animation:none}
         .wx-canvas{display:none}
-        .wx-badge__fill{transition:none}
       }
     `;
     document.head.appendChild(s);
@@ -161,15 +142,9 @@
     b.setAttribute('aria-label', 'Austin sweatometer');
     b.innerHTML =
       '<span class="wx-badge__dot" aria-hidden="true"></span>' +
-      '<span class="wx-badge__meta">' +
-      '<span class="wx-badge__row">' +
       '<span class="wx-badge__temp">—</span>' +
-      '<span class="wx-badge__tag">…</span>' +
-      '</span>' +
-      '<span class="wx-badge__track" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">' +
-      '<span class="wx-badge__fill"></span>' +
-      '</span>' +
-      '</span>';
+      '<span class="wx-badge__sep" aria-hidden="true">·</span>' +
+      '<span class="wx-badge__tag">…</span>';
     document.body.appendChild(b);
     return b;
   }
@@ -184,20 +159,14 @@
 
     badge.querySelector('.wx-badge__temp').textContent = t + '°';
     badge.querySelector('.wx-badge__tag').textContent = tag;
-    const fill = badge.querySelector('.wx-badge__fill');
-    fill.style.width = score.toFixed(1) + '%';
-    const track = badge.querySelector('.wx-badge__track');
-    track.setAttribute('aria-valuenow', String(Math.round(score)));
-    track.setAttribute('aria-valuetext', tag + ', ' + Math.round(score) + ' of 100');
 
     if (score >= 85) badge.dataset.sweat = 'max';
     else if (score >= 55) badge.dataset.sweat = 'high';
     else badge.dataset.sweat = 'ok';
 
-    // Full detail lives in the tooltip — keep the chip tiny
     const cond = LABELS[data.mood] || data.mood;
     badge.title =
-      'Sweatometer · ' + t + '°F air · feels like ' + hi + '°F (NOAA HI)' +
+      'Sweatometer · ' + t + '°F air · feels like ' + hi + '°F' +
       ' · ' + Math.round(data.humidity) + '% RH · ' + cond +
       ' · score ' + Math.round(score) + '/100';
   }
@@ -234,25 +203,24 @@
     const hi = heatIndexF(tempF, humidity);
     const apparent = Number(cur.apparent_temperature);
     const heatIndex = isFinite(hi) ? hi : (isFinite(apparent) ? apparent : tempF);
-    const mood = classify(code, precipMm);
     return {
       code,
-      mood,
+      mood: classify(code, precipMm),
       tempF,
-      tempC: (tempF - 32) * (5 / 9),
       humidity,
       heatIndexF: heatIndex,
-      apparentF: apparent,
       sweat: sweatScore(heatIndex, humidity, tempF),
       precipMm,
-      cloud: Number(cur.cloud_cover || 0),
       windMph: Number(cur.wind_speed_10m || 0),
-      windKmh: Number(cur.wind_speed_10m || 0) * 1.60934,
       time: cur.time || new Date().toISOString(),
       override: null,
     };
   }
 
+  /**
+   * Particle FX — created only when precipitation/fog is active.
+   * Destroyed again on clear so scroll-scrub keeps the GPU to itself.
+   */
   function createFx(host, reduce) {
     const root = document.createElement('div');
     root.className = 'wx-root';
@@ -273,7 +241,7 @@
     root.appendChild(flash);
     host.appendChild(root);
 
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { alpha: true, desynchronized: true });
     let w = 0, h = 0, dpr = 1;
     let drops = [];
     let flakes = [];
@@ -285,11 +253,17 @@
     let stormTimer = 0;
     let audioCtx = null;
     let lastThunder = 0;
+    let laidOutW = 0;
+    const coarse = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
 
     function resize() {
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      // Match scrub-engine: ignore URL-bar-only height changes on phones so we
+      // don't thrash a full-viewport canvas allocation while the user scrolls.
+      if (coarse && window.innerWidth === laidOutW && w > 0) return;
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       w = window.innerWidth;
       h = window.innerHeight;
+      laidOutW = w;
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
       canvas.style.width = w + 'px';
@@ -301,9 +275,9 @@
     function countFor(kind) {
       if (reduce) return 0;
       const area = (w * h) / (1280 * 720);
-      const base = { drizzle: 90, rain: 180, heavy: 320, storm: 280, snow: 140 }[kind] || 0;
-      const mobile = window.matchMedia('(max-width:860px)').matches ? 0.55 : 1;
-      return Math.floor(base * Math.min(1.6, Math.max(0.5, area)) * mobile);
+      const base = { drizzle: 70, rain: 140, heavy: 240, storm: 200, snow: 100 }[kind] || 0;
+      const mobile = window.matchMedia('(max-width:860px)').matches ? 0.5 : 1;
+      return Math.floor(base * Math.min(1.4, Math.max(0.45, area)) * mobile);
     }
 
     function rebuild() {
@@ -327,7 +301,7 @@
         x: Math.random() * (w + 80) - 40,
         y: randomY ? Math.random() * h : -20 - Math.random() * 60,
         len, spd,
-        thick: drizzle ? 1 : heavy ? 1.6 : 1.2,
+        thick: drizzle ? 1 : heavy ? 1.5 : 1.15,
         drift: wind * (0.15 + Math.random() * 0.25),
       };
     }
@@ -336,7 +310,7 @@
       return {
         x: Math.random() * w,
         y: randomY ? Math.random() * h : -10,
-        r: 1.2 + Math.random() * 2.8,
+        r: 1.2 + Math.random() * 2.6,
         spd: 0.8 + Math.random() * 1.6,
         drift: wind * 0.2 + (Math.random() - 0.5) * 0.8,
         a: 0.35 + Math.random() * 0.45,
@@ -357,7 +331,7 @@
             drops[i] = spawnDrop(false);
             continue;
           }
-          const alpha = mood === 'storm' ? 0.45 : mood === 'heavy' ? 0.4 : 0.32;
+          const alpha = mood === 'storm' ? 0.42 : mood === 'heavy' ? 0.38 : 0.3;
           ctx.strokeStyle = 'rgba(180,210,240,' + alpha + ')';
           ctx.lineWidth = d.thick;
           ctx.beginPath();
@@ -404,7 +378,7 @@
       const data = buffer.getChannelData(0);
       for (let i = 0; i < bufferSize; i++) {
         const t = i / ac.sampleRate;
-        data[i] = (Math.random() * 2 - 1) * Math.exp(-t * (1.2 + Math.random() * 0.6)) * 0.6;
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-t * (1.2 + Math.random() * 0.6)) * 0.55;
       }
       const src = ac.createBufferSource();
       src.buffer = buffer;
@@ -413,7 +387,7 @@
       filter.frequency.value = 140 + Math.random() * 80;
       const gain = ac.createGain();
       gain.gain.value = 0.0001;
-      gain.gain.exponentialRampToValueAtTime(0.35, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.3, now + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
       src.connect(filter);
       filter.connect(gain);
@@ -427,7 +401,7 @@
       const bursts = 1 + (Math.random() > 0.55 ? 1 : 0);
       let delay = 0;
       for (let i = 0; i < bursts; i++) {
-        const peak = 0.55 + Math.random() * 0.4;
+        const peak = 0.5 + Math.random() * 0.35;
         const hold = 40 + Math.random() * 60;
         setTimeout(function () {
           flash.style.transition = 'opacity 40ms linear';
@@ -454,7 +428,7 @@
       stormTimer = setTimeout(function () {
         lightning();
         scheduleStorm();
-      }, 2500 + Math.random() * 7000);
+      }, 2800 + Math.random() * 7500);
     }
 
     function apply(data) {
@@ -466,19 +440,15 @@
         mood === 'drizzle' ? 0.4 :
         mood === 'snow' ? 0.5 : 0;
 
-      // Subtle dim only for wet / heavy cloud — never a heat-haze GPU tax on clear days
       let veilOp = 0;
-      if (mood === 'storm') veilOp = 0.42;
-      else if (mood === 'heavy') veilOp = 0.32;
-      else if (mood === 'rain') veilOp = 0.22;
-      else if (mood === 'drizzle') veilOp = 0.14;
-      else if (mood === 'snow') veilOp = 0.18;
-      else if (mood === 'fog') veilOp = 0.2;
-      else if (mood === 'cloudy') veilOp = 0.12;
-      else if (mood === 'partly') veilOp = 0.05;
+      if (mood === 'storm') veilOp = 0.38;
+      else if (mood === 'heavy') veilOp = 0.28;
+      else if (mood === 'rain') veilOp = 0.18;
+      else if (mood === 'drizzle') veilOp = 0.12;
+      else if (mood === 'snow') veilOp = 0.16;
+      else if (mood === 'fog') veilOp = 0.18;
       veil.style.opacity = String(veilOp);
-
-      fog.style.opacity = mood === 'fog' ? '0.85' : '0';
+      fog.style.opacity = mood === 'fog' ? '0.8' : '0';
 
       rebuild();
       const needAnim = ['drizzle', 'rain', 'heavy', 'storm', 'snow'].includes(mood) && !reduce;
@@ -504,7 +474,7 @@
       window.removeEventListener('pointerdown', unlock);
     }
     window.addEventListener('pointerdown', unlock, { passive: true });
-    window.addEventListener('resize', resize);
+    window.addEventListener('resize', resize, { passive: true });
     resize();
 
     return {
@@ -514,6 +484,10 @@
         cancelAnimationFrame(rafId);
         clearTimeout(stormTimer);
         window.removeEventListener('resize', resize);
+        window.removeEventListener('pointerdown', unlock);
+        // Free GPU buffer before removing from DOM
+        canvas.width = 0;
+        canvas.height = 0;
         root.remove();
       },
     };
@@ -523,8 +497,20 @@
     injectCSS();
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const badge = makeBadge();
-    const fx = createFx(document.body, reduce);
     const override = parseOverride();
+    let fx = null;
+
+    function ensureFx() {
+      if (!fx) fx = createFx(document.body, reduce);
+      return fx;
+    }
+
+    function tearDownFx() {
+      if (fx) {
+        fx.destroy();
+        fx = null;
+      }
+    }
 
     async function refresh() {
       try {
@@ -539,7 +525,13 @@
           });
         }
         updateBadge(badge, data);
-        fx.apply(data);
+
+        // Only pay for full-screen FX when live weather actually needs it.
+        if (needsParticles(data.mood) && !reduce) {
+          ensureFx().apply(data);
+        } else {
+          tearDownFx();
+        }
         return data;
       } catch (err) {
         badge.classList.remove('is-loading');
@@ -559,7 +551,7 @@
       refresh,
       stop: function () {
         clearInterval(timer);
-        fx.destroy();
+        tearDownFx();
         badge.remove();
       },
     };
