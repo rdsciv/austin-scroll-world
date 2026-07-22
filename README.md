@@ -29,23 +29,18 @@ Inspired by the viral [scroll-world](https://github.com/oso95/scroll-world) skil
 
 ### Live weather + Sweatometer
 
-**Always live** from [Open-Meteo](https://open-meteo.com/) for Austin, TX — no fake rain when it’s clear.
+Scroll is the product. Weather is a **tiny HUD chip** (top-right) — not a panel, not a full-screen overlay on clear days.
+
+Live from [Open-Meteo](https://open-meteo.com/) for Austin, TX:
 
 | When live data says… | You get… |
 |----------------------|----------|
-| **Clear / hot** (today’s normal) | Warm haze veil + **Sweatometer** (NOAA heat index + humidity) |
+| Clear / hot (usual) | Mini **Sweatometer** chip only (temp + sweat label + thin meter) |
 | Rain / heavy rain | Canvas rain |
 | Thunderstorm | Rain + lightning + thunder |
 | Fog / snow | Mist / flakes |
 
-The **Sweatometer** panel shows:
-
-- Live air temp °F  
-- **Heat index** (NOAA formula from temp + RH)  
-- **Humidity %**  
-- A 0–100 sweat score (chill → melting) with labels like *Sweaty*, *Sweltering*, *Nuclear*
-
-Refreshes every 10 minutes. Green **Live** pulse on the panel.
+Hover the chip for full detail (NOAA heat index, RH, score). Demo override: `?wx=rain|storm|…`. Refreshes every 10 min.
 
 ---
 

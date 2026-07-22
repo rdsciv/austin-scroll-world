@@ -1,9 +1,11 @@
 /* ============================================================================
-   weather-fx — LIVE Austin weather for scroll-world
+   weather-fx — live Austin weather for scroll-world
    ----------------------------------------------------------------------------
-   Open-Meteo (no API key), always live — no fake rain when it's clear.
-   · Clear/hot → heat haze + Sweatometer (heat index + humidity)
-   · Rain/storm/snow/fog only when live WMO codes say so
+   Scroll is the hero. This layer stays out of the way:
+     · Tiny HUD chip (Sweatometer) — temp + sweat score, nothing more
+     · Rain/storm/snow/fog particles only when live WMO says so
+     · No full-screen heat haze / blur animations (those kill scrub FPS)
+   Open-Meteo, no API key. Optional demo override: ?wx=rain|storm|…
    ========================================================================== */
 (function (global) {
   'use strict';
@@ -37,13 +39,12 @@
     storm: 'Thunderstorm',
   };
 
-  /** NOAA heat index (°F) from air temp °F + RH %. Valid when T ≥ 80°F. */
+  /** NOAA heat index (°F) from air temp °F + RH %. */
   function heatIndexF(tF, rh) {
     const T = Number(tF);
     const R = Math.max(0, Math.min(100, Number(rh)));
     if (!isFinite(T) || !isFinite(R)) return T;
     if (T < 80) {
-      // simple adjustment below formal HI range
       return T + 0.05 * R * 0.01 * Math.max(0, T - 70);
     }
     let HI =
@@ -64,17 +65,12 @@
     return HI;
   }
 
-  /** 0–100 “sweat score” from heat index + humidity (how miserable it feels). */
+  /** 0–100 sweat score from heat index + humidity. */
   function sweatScore(hiF, rh, tF) {
-    // Heat index weight: 80°F → 0, 115°F → ~100
     const hiPart = Math.max(0, Math.min(100, ((hiF - 80) / 35) * 100));
-    // Humidity sting even when dry heat: RH 20→ low, 80→ high, scaled
     const rhPart = Math.max(0, Math.min(100, ((rh - 15) / 70) * 100));
-    // Absolute temp floor for Texas dry heat (100°F dry still sweats you)
     const tPart = Math.max(0, Math.min(100, ((tF - 85) / 30) * 100));
-    // Weighted: heat index dominates, humidity and raw temp fill in
-    const score = hiPart * 0.55 + rhPart * 0.25 + tPart * 0.2;
-    return Math.max(0, Math.min(100, score));
+    return Math.max(0, Math.min(100, hiPart * 0.55 + rhPart * 0.25 + tPart * 0.2));
   }
 
   function sweatLabel(score, hiF) {
@@ -93,23 +89,11 @@
     const s = document.createElement('style');
     s.id = 'wx-css';
     s.textContent = `
+      /* FX layer: never intercept scroll / pointer */
       .wx-root{position:fixed;inset:0;z-index:35;pointer-events:none;overflow:hidden;}
       .wx-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;}
-      .wx-veil{position:absolute;inset:0;opacity:0;transition:opacity .9s ease;}
-      .wx-veil.is-heat{background:
-        radial-gradient(ellipse 90% 55% at 50% 0%,rgba(255,140,40,.22),transparent 55%),
-        linear-gradient(180deg,rgba(255,120,30,.12),transparent 45%,rgba(191,87,0,.08));}
-      .wx-veil.is-cool{background:linear-gradient(180deg,rgba(20,30,50,.18),rgba(20,30,50,.08) 40%,rgba(20,30,50,.22));}
-      .wx-haze{position:absolute;inset:-8% 0;opacity:0;pointer-events:none;
-        background:repeating-linear-gradient(180deg,
-          transparent 0px,transparent 3px,
-          rgba(255,200,120,.04) 3px,rgba(255,200,120,.04) 5px);
-        mix-blend-mode:soft-light;filter:blur(1px);
-        transition:opacity .9s ease;animation:wx-haze 4.5s ease-in-out infinite alternate;}
-      @keyframes wx-haze{
-        from{transform:translate3d(0,-1.2%,0) skewX(-0.4deg);opacity:var(--wx-haze-op,.0)}
-        to{transform:translate3d(0,1.5%,0) skewX(0.5deg);opacity:calc(var(--wx-haze-op,.0)*1.15)}
-      }
+      .wx-veil{position:absolute;inset:0;opacity:0;transition:opacity .8s ease;
+        background:linear-gradient(180deg,rgba(20,30,50,.18),rgba(20,30,50,.08) 40%,rgba(20,30,50,.22));}
       .wx-fog{position:absolute;inset:-10%;opacity:0;transition:opacity 1.2s ease;
         background:
           radial-gradient(ellipse 80% 50% at 20% 70%,rgba(255,255,255,.55),transparent 60%),
@@ -117,138 +101,119 @@
           radial-gradient(ellipse 90% 40% at 50% 100%,rgba(220,230,240,.55),transparent 50%);
         filter:blur(18px);animation:wx-fog-drift 28s ease-in-out infinite alternate;}
       @keyframes wx-fog-drift{from{transform:translate3d(-2%,1%,0) scale(1)}to{transform:translate3d(3%,-2%,0) scale(1.05)}}
-      .wx-flash{position:absolute;inset:0;background:#eef6ff;opacity:0;mix-blend-mode:screen;}
+      .wx-flash{position:absolute;inset:0;background:#eef6ff;opacity:0;mix-blend-mode:screen;pointer-events:none;}
 
-      /* —— Sweatometer (live heat) —— */
-      .wx-panel{position:fixed;top:clamp(58px,9vh,84px);right:clamp(12px,2.4vw,28px);z-index:55;
-        pointer-events:auto;width:min(92vw,272px);padding:12px 14px 13px;
-        border-radius:18px;font:600 .78rem/1.25 ui-rounded,system-ui,sans-serif;
+      /* —— Tiny Sweatometer HUD chip (does not own the page) —— */
+      .wx-badge{position:fixed;top:clamp(58px,8.5vh,78px);right:clamp(10px,2vw,22px);z-index:55;
+        pointer-events:none;display:flex;align-items:center;gap:8px;
+        padding:6px 10px 6px 8px;border-radius:999px;
+        font:600 .7rem/1.15 ui-rounded,system-ui,sans-serif;letter-spacing:.01em;
         color:var(--sw-ink,#1D3557);
-        background:color-mix(in srgb,#fff 82%,transparent);
-        border:1px solid color-mix(in srgb,var(--sw-accent,#BF5700) 28%,transparent);
-        backdrop-filter:blur(14px);box-shadow:0 12px 36px rgba(29,53,87,.12);
-        transition:border-color .4s,box-shadow .4s;}
-      .wx-panel.is-loading{opacity:.6}
-      .wx-panel.is-error{opacity:.75}
-      .wx-panel[data-sweat="high"]{border-color:color-mix(in srgb,#e85d04 55%,transparent);
-        box-shadow:0 12px 36px rgba(232,93,4,.18)}
-      .wx-panel[data-sweat="max"]{border-color:color-mix(in srgb,#d00000 50%,transparent);
-        box-shadow:0 12px 40px rgba(208,0,0,.2)}
-      .wx-panel__head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:10px}
-      .wx-panel__title{font-size:.68rem;letter-spacing:.14em;text-transform:uppercase;opacity:.55;font-weight:700}
-      .wx-panel__live{font-size:.62rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
-        color:#fff;background:var(--sw-accent,#BF5700);padding:3px 7px;border-radius:999px;white-space:nowrap}
-      .wx-panel__live::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;
-        background:#7dffb3;margin-right:5px;vertical-align:middle;box-shadow:0 0 0 0 rgba(125,255,179,.7);
-        animation:wx-pulse 1.8s ease-out infinite}
-      @keyframes wx-pulse{0%{box-shadow:0 0 0 0 rgba(125,255,179,.55)}70%{box-shadow:0 0 0 7px rgba(125,255,179,0)}100%{box-shadow:0 0 0 0 rgba(125,255,179,0)}}
-      .wx-panel__temps{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:2px}
-      .wx-panel__temp{font-size:1.65rem;font-weight:800;letter-spacing:-.03em;line-height:1;
-        font-family:var(--sw-font-display,ui-rounded,system-ui,sans-serif)}
-      .wx-panel__feels{font-size:.8rem;font-weight:600;opacity:.72}
-      .wx-panel__cond{font-size:.72rem;font-weight:600;opacity:.55;margin-bottom:12px}
-      .wx-sweat{margin-top:2px}
-      .wx-sweat__row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}
-      .wx-sweat__name{font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;font-weight:800;
-        color:var(--sw-accent,#BF5700)}
-      .wx-sweat__tag{font-size:.78rem;font-weight:800}
-      .wx-sweat__track{position:relative;height:12px;border-radius:999px;overflow:hidden;
+        background:color-mix(in srgb,#fff 76%,transparent);
+        border:1px solid color-mix(in srgb,var(--sw-accent,#BF5700) 22%,transparent);
+        backdrop-filter:blur(10px);box-shadow:0 6px 20px rgba(29,53,87,.1);
+        max-width:min(46vw,220px);opacity:.92;transition:opacity .25s,border-color .3s;}
+      .wx-badge.is-loading{opacity:.5}
+      .wx-badge.is-error{opacity:.65}
+      .wx-badge[data-sweat="high"]{border-color:color-mix(in srgb,#e85d04 50%,transparent)}
+      .wx-badge[data-sweat="max"]{border-color:color-mix(in srgb,#d00000 48%,transparent)}
+      .wx-badge__dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;
+        background:linear-gradient(135deg,#f9c74f,#e85d04);
+        box-shadow:0 0 0 2px color-mix(in srgb,#e85d04 18%,transparent)}
+      .wx-badge[data-sweat="max"] .wx-badge__dot{background:linear-gradient(135deg,#f9844a,#d00000)}
+      .wx-badge[data-mood="rain"] .wx-badge__dot,
+      .wx-badge[data-mood="heavy"] .wx-badge__dot,
+      .wx-badge[data-mood="drizzle"] .wx-badge__dot{background:linear-gradient(135deg,#8ecae6,#2A9D8F)}
+      .wx-badge[data-mood="storm"] .wx-badge__dot{background:linear-gradient(135deg,#9b8cff,#6c63ff)}
+      .wx-badge[data-mood="snow"] .wx-badge__dot{background:linear-gradient(135deg,#fff,#8ecae6)}
+      .wx-badge__meta{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}
+      .wx-badge__row{display:flex;align-items:baseline;gap:6px;min-width:0}
+      .wx-badge__temp{font-size:.82rem;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+      .wx-badge__tag{font-size:.68rem;font-weight:700;opacity:.78;white-space:nowrap;
+        overflow:hidden;text-overflow:ellipsis}
+      .wx-badge__track{height:3px;border-radius:999px;margin-top:3px;overflow:hidden;
         background:linear-gradient(90deg,#8ecae6 0%,#90be6d 22%,#f9c74f 48%,#f9844a 72%,#d00000 100%);
-        box-shadow:inset 0 0 0 1px rgba(0,0,0,.06)}
-      .wx-sweat__fill{position:absolute;left:0;top:0;bottom:0;width:0%;
-        background:transparent;border-right:3px solid #1D3557;box-shadow:2px 0 0 rgba(255,255,255,.5);
-        transition:width 1s cubic-bezier(.2,.8,.2,1)}
-      .wx-sweat__scale{display:flex;justify-content:space-between;margin-top:4px;font-size:.58rem;font-weight:600;opacity:.45}
-      .wx-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
-      .wx-stat{padding:8px 9px;border-radius:12px;background:color-mix(in srgb,var(--sw-accent,#BF5700) 8%,#fff);
-        border:1px solid color-mix(in srgb,var(--sw-accent,#BF5700) 12%,transparent)}
-      .wx-stat__k{display:block;font-size:.58rem;letter-spacing:.1em;text-transform:uppercase;opacity:.5;font-weight:700;margin-bottom:2px}
-      .wx-stat__v{font-size:.95rem;font-weight:800;letter-spacing:-.02em}
-      .wx-panel__foot{margin-top:10px;font-size:.6rem;font-weight:500;opacity:.45;line-height:1.35}
+        opacity:.85}
+      .wx-badge__fill{display:block;height:100%;width:0%;
+        background:transparent;border-right:2px solid var(--sw-ink,#1D3557);
+        box-shadow:1px 0 0 rgba(255,255,255,.45);
+        transition:width .8s cubic-bezier(.2,.8,.2,1)}
       @media (max-width:860px){
-        .wx-panel{top:auto;bottom:calc(68px + env(safe-area-inset-bottom));right:12px;left:12px;width:auto;max-width:320px;margin-left:auto}
+        .wx-badge{top:auto;bottom:calc(72px + env(safe-area-inset-bottom));right:12px;
+          max-width:min(58vw,200px);padding:5px 9px 5px 7px}
+        .wx-badge__temp{font-size:.78rem}
+        .wx-badge__tag{font-size:.64rem}
       }
       @media (prefers-reduced-motion:reduce){
-        .wx-haze,.wx-fog{animation:none}
+        .wx-fog{animation:none}
         .wx-canvas{display:none}
-        .wx-panel__live::before{animation:none}
+        .wx-badge__fill{transition:none}
       }
     `;
     document.head.appendChild(s);
   }
 
-  function makePanel() {
-    const p = document.createElement('aside');
-    p.className = 'wx-panel is-loading';
-    p.setAttribute('aria-live', 'polite');
-    p.setAttribute('aria-label', 'Live Austin weather and sweatometer');
-    p.innerHTML =
-      '<div class="wx-panel__head">' +
-      '<div class="wx-panel__title">Austin now</div>' +
-      '<div class="wx-panel__live">Live</div>' +
-      '</div>' +
-      '<div class="wx-panel__temps">' +
-      '<span class="wx-panel__temp">—</span>' +
-      '<span class="wx-panel__feels">heat index —</span>' +
-      '</div>' +
-      '<div class="wx-panel__cond">Fetching Open-Meteo…</div>' +
-      '<div class="wx-sweat">' +
-      '<div class="wx-sweat__row">' +
-      '<span class="wx-sweat__name">Sweatometer</span>' +
-      '<span class="wx-sweat__tag">—</span>' +
-      '</div>' +
-      '<div class="wx-sweat__track" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Sweat score">' +
-      '<div class="wx-sweat__fill"></div>' +
-      '</div>' +
-      '<div class="wx-sweat__scale"><span>chill</span><span>toasty</span><span>melting</span></div>' +
-      '</div>' +
-      '<div class="wx-stats">' +
-      '<div class="wx-stat"><span class="wx-stat__k">Humidity</span><span class="wx-stat__v wx-hum">—</span></div>' +
-      '<div class="wx-stat"><span class="wx-stat__k">Heat index</span><span class="wx-stat__v wx-hi">—</span></div>' +
-      '</div>' +
-      '<div class="wx-panel__foot">Live from Open-Meteo · refreshes every 10 min</div>';
-    document.body.appendChild(p);
-    return p;
+  function makeBadge() {
+    const b = document.createElement('div');
+    b.className = 'wx-badge is-loading';
+    b.setAttribute('role', 'status');
+    b.setAttribute('aria-live', 'polite');
+    b.setAttribute('aria-label', 'Austin sweatometer');
+    b.innerHTML =
+      '<span class="wx-badge__dot" aria-hidden="true"></span>' +
+      '<span class="wx-badge__meta">' +
+      '<span class="wx-badge__row">' +
+      '<span class="wx-badge__temp">—</span>' +
+      '<span class="wx-badge__tag">…</span>' +
+      '</span>' +
+      '<span class="wx-badge__track" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">' +
+      '<span class="wx-badge__fill"></span>' +
+      '</span>' +
+      '</span>';
+    document.body.appendChild(b);
+    return b;
   }
 
-  function updatePanel(panel, data) {
-    panel.classList.remove('is-loading', 'is-error');
-    const tF = data.tempF;
-    const hi = data.heatIndexF;
+  function updateBadge(badge, data) {
+    badge.classList.remove('is-loading', 'is-error');
+    badge.dataset.mood = data.mood;
     const score = data.sweat;
-    const tag = sweatLabel(score, hi);
+    const tag = sweatLabel(score, data.heatIndexF);
+    const t = Math.round(data.tempF);
+    const hi = Math.round(data.heatIndexF);
 
-    panel.querySelector('.wx-panel__temp').textContent = `${Math.round(tF)}°F`;
-    panel.querySelector('.wx-panel__feels').textContent =
-      `feels like ${Math.round(hi)}°F`;
-    panel.querySelector('.wx-panel__cond').textContent =
-      `${LABELS[data.mood] || data.mood}` +
-      (data.uv != null && data.uv >= 3 ? ` · UV ${data.uv.toFixed(1)}` : '') +
-      (data.windMph >= 8 ? ` · ${Math.round(data.windMph)} mph wind` : '');
-
-    panel.querySelector('.wx-sweat__tag').textContent = tag;
-    const fill = panel.querySelector('.wx-sweat__fill');
-    fill.style.width = `${score.toFixed(1)}%`;
-    const track = panel.querySelector('.wx-sweat__track');
+    badge.querySelector('.wx-badge__temp').textContent = t + '°';
+    badge.querySelector('.wx-badge__tag').textContent = tag;
+    const fill = badge.querySelector('.wx-badge__fill');
+    fill.style.width = score.toFixed(1) + '%';
+    const track = badge.querySelector('.wx-badge__track');
     track.setAttribute('aria-valuenow', String(Math.round(score)));
-    track.setAttribute('aria-valuetext', `${tag}, ${Math.round(score)} out of 100`);
+    track.setAttribute('aria-valuetext', tag + ', ' + Math.round(score) + ' of 100');
 
-    panel.querySelector('.wx-hum').textContent = `${Math.round(data.humidity)}%`;
-    panel.querySelector('.wx-hi').textContent = `${Math.round(hi)}°F`;
+    if (score >= 85) badge.dataset.sweat = 'max';
+    else if (score >= 55) badge.dataset.sweat = 'high';
+    else badge.dataset.sweat = 'ok';
 
-    if (score >= 85) panel.dataset.sweat = 'max';
-    else if (score >= 55) panel.dataset.sweat = 'high';
-    else panel.dataset.sweat = 'ok';
+    // Full detail lives in the tooltip — keep the chip tiny
+    const cond = LABELS[data.mood] || data.mood;
+    badge.title =
+      'Sweatometer · ' + t + '°F air · feels like ' + hi + '°F (NOAA HI)' +
+      ' · ' + Math.round(data.humidity) + '% RH · ' + cond +
+      ' · score ' + Math.round(score) + '/100';
+  }
 
-    const when = data.time
-      ? new Date(data.time).toLocaleString(undefined, {
-          hour: 'numeric',
-          minute: '2-digit',
-          timeZone: 'America/Chicago',
-        })
-      : 'now';
-    panel.querySelector('.wx-panel__foot').textContent =
-      `Live Open-Meteo · ${when} CT · heat index NOAA`;
+  function parseOverride() {
+    try {
+      const q = new URLSearchParams(location.search).get('wx');
+      if (!q) return null;
+      const k = q.toLowerCase();
+      if (LABELS[k]) return k;
+      if (k === 'thunder' || k === 'lightning' || k === 'tstorm') return 'storm';
+      if (k === 'overcast') return 'cloudy';
+      return null;
+    } catch (_) {
+      return null;
+    }
   }
 
   async function fetchWeather() {
@@ -256,10 +221,10 @@
       `https://api.open-meteo.com/v1/forecast` +
       `?latitude=${AUSTIN.lat}&longitude=${AUSTIN.lon}` +
       `&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,` +
-      `precipitation,rain,showers,snowfall,cloud_cover,wind_speed_10m,uv_index` +
+      `precipitation,rain,showers,snowfall,cloud_cover,wind_speed_10m` +
       `&timezone=America%2FChicago&temperature_unit=fahrenheit&wind_speed_unit=mph`;
     const res = await fetch(url, { cache: 'no-store' });
-    if (!res.ok) throw new Error(`weather HTTP ${res.status}`);
+    if (!res.ok) throw new Error('weather HTTP ' + res.status);
     const j = await res.json();
     const cur = j.current || {};
     const code = cur.weather_code;
@@ -268,7 +233,6 @@
     const humidity = Number(cur.relative_humidity_2m);
     const hi = heatIndexF(tempF, humidity);
     const apparent = Number(cur.apparent_temperature);
-    // Prefer NOAA HI; fall back to API apparent if needed
     const heatIndex = isFinite(hi) ? hi : (isFinite(apparent) ? apparent : tempF);
     const mood = classify(code, precipMm);
     return {
@@ -284,8 +248,8 @@
       cloud: Number(cur.cloud_cover || 0),
       windMph: Number(cur.wind_speed_10m || 0),
       windKmh: Number(cur.wind_speed_10m || 0) * 1.60934,
-      uv: cur.uv_index != null ? Number(cur.uv_index) : null,
       time: cur.time || new Date().toISOString(),
+      override: null,
     };
   }
 
@@ -295,9 +259,7 @@
     root.setAttribute('aria-hidden', 'true');
 
     const veil = document.createElement('div');
-    veil.className = 'wx-veil is-heat';
-    const haze = document.createElement('div');
-    haze.className = 'wx-haze';
+    veil.className = 'wx-veil';
     const fog = document.createElement('div');
     fog.className = 'wx-fog';
     const flash = document.createElement('div');
@@ -306,7 +268,6 @@
     canvas.className = 'wx-canvas';
 
     root.appendChild(veil);
-    root.appendChild(haze);
     root.appendChild(fog);
     root.appendChild(canvas);
     root.appendChild(flash);
@@ -397,7 +358,7 @@
             continue;
           }
           const alpha = mood === 'storm' ? 0.45 : mood === 'heavy' ? 0.4 : 0.32;
-          ctx.strokeStyle = `rgba(180,210,240,${alpha})`;
+          ctx.strokeStyle = 'rgba(180,210,240,' + alpha + ')';
           ctx.lineWidth = d.thick;
           ctx.beginPath();
           ctx.moveTo(d.x, d.y);
@@ -415,7 +376,7 @@
             flakes[i] = spawnFlake(false);
             continue;
           }
-          ctx.fillStyle = `rgba(255,255,255,${f.a})`;
+          ctx.fillStyle = 'rgba(255,255,255,' + f.a + ')';
           ctx.beginPath();
           ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
           ctx.fill();
@@ -435,7 +396,7 @@
     function thunder() {
       const ac = ensureAudio();
       if (!ac) return;
-      if (ac.state === 'suspended') ac.resume().catch(() => {});
+      if (ac.state === 'suspended') ac.resume().catch(function () {});
       const now = ac.currentTime;
       const dur = 1.4 + Math.random() * 1.2;
       const bufferSize = Math.floor(ac.sampleRate * dur);
@@ -468,17 +429,17 @@
       for (let i = 0; i < bursts; i++) {
         const peak = 0.55 + Math.random() * 0.4;
         const hold = 40 + Math.random() * 60;
-        setTimeout(() => {
+        setTimeout(function () {
           flash.style.transition = 'opacity 40ms linear';
           flash.style.opacity = String(peak);
-          setTimeout(() => {
+          setTimeout(function () {
             flash.style.transition = 'opacity 180ms ease-out';
             flash.style.opacity = '0';
           }, hold);
         }, delay);
         delay += hold + 40 + Math.random() * 80;
       }
-      setTimeout(() => {
+      setTimeout(function () {
         const t = performance.now();
         if (t - lastThunder > 1800) {
           lastThunder = t;
@@ -490,7 +451,7 @@
     function scheduleStorm() {
       clearTimeout(stormTimer);
       if (mood !== 'storm' || reduce) return;
-      stormTimer = setTimeout(() => {
+      stormTimer = setTimeout(function () {
         lightning();
         scheduleStorm();
       }, 2500 + Math.random() * 7000);
@@ -505,34 +466,17 @@
         mood === 'drizzle' ? 0.4 :
         mood === 'snow' ? 0.5 : 0;
 
-      const wet = ['drizzle', 'rain', 'heavy', 'storm', 'snow', 'fog'].includes(mood);
-      veil.classList.toggle('is-heat', !wet);
-      veil.classList.toggle('is-cool', wet);
-
-      // Heat atmosphere when clear/hot — not rain
-      const hot = !wet && data.tempF >= 88;
-      const sweat = data.sweat || 0;
-      if (hot) {
-        const op = Math.min(0.55, 0.12 + (sweat / 100) * 0.45);
-        veil.style.opacity = String(op);
-        const hazeOp = Math.min(0.55, (sweat / 100) * 0.5);
-        haze.style.setProperty('--wx-haze-op', String(hazeOp));
-        haze.style.opacity = hazeOp > 0.05 ? '1' : '0';
-      } else if (wet) {
-        haze.style.opacity = '0';
-        let veilOp = 0;
-        if (mood === 'storm') veilOp = 0.42;
-        else if (mood === 'heavy') veilOp = 0.32;
-        else if (mood === 'rain') veilOp = 0.22;
-        else if (mood === 'drizzle') veilOp = 0.14;
-        else if (mood === 'snow') veilOp = 0.18;
-        else if (mood === 'fog') veilOp = 0.2;
-        veil.style.opacity = String(veilOp);
-      } else {
-        // mild overcast dim
-        haze.style.opacity = '0';
-        veil.style.opacity = mood === 'cloudy' ? '0.14' : mood === 'partly' ? '0.06' : '0';
-      }
+      // Subtle dim only for wet / heavy cloud — never a heat-haze GPU tax on clear days
+      let veilOp = 0;
+      if (mood === 'storm') veilOp = 0.42;
+      else if (mood === 'heavy') veilOp = 0.32;
+      else if (mood === 'rain') veilOp = 0.22;
+      else if (mood === 'drizzle') veilOp = 0.14;
+      else if (mood === 'snow') veilOp = 0.18;
+      else if (mood === 'fog') veilOp = 0.2;
+      else if (mood === 'cloudy') veilOp = 0.12;
+      else if (mood === 'partly') veilOp = 0.05;
+      veil.style.opacity = String(veilOp);
 
       fog.style.opacity = mood === 'fog' ? '0.85' : '0';
 
@@ -549,7 +493,7 @@
 
       if (mood === 'storm') {
         scheduleStorm();
-        setTimeout(() => { if (mood === 'storm') lightning(); }, 1200);
+        setTimeout(function () { if (mood === 'storm') lightning(); }, 1200);
       } else {
         clearTimeout(stormTimer);
       }
@@ -565,7 +509,7 @@
 
     return {
       apply,
-      destroy() {
+      destroy: function () {
         running = false;
         cancelAnimationFrame(rafId);
         clearTimeout(stormTimer);
@@ -578,29 +522,31 @@
   async function mountAustinWeather() {
     injectCSS();
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const panel = makePanel();
+    const badge = makeBadge();
     const fx = createFx(document.body, reduce);
+    const override = parseOverride();
 
     async function refresh() {
       try {
-        const data = await fetchWeather();
-        updatePanel(panel, data);
+        let data = await fetchWeather();
+        if (override) {
+          data = Object.assign({}, data, {
+            mood: override,
+            override: override,
+            precipMm: ['rain', 'heavy', 'storm', 'drizzle', 'snow'].includes(override)
+              ? Math.max(data.precipMm, override === 'drizzle' ? 0.4 : override === 'heavy' || override === 'storm' ? 8 : 2)
+              : data.precipMm,
+          });
+        }
+        updateBadge(badge, data);
         fx.apply(data);
-        console.info(
-          '[austin weather live]',
-          Math.round(data.tempF) + '°F',
-          'HI ' + Math.round(data.heatIndexF) + '°F',
-          data.humidity + '% RH',
-          'sweat ' + Math.round(data.sweat),
-          data.mood,
-          'WMO ' + data.code
-        );
         return data;
       } catch (err) {
-        panel.classList.remove('is-loading');
-        panel.classList.add('is-error');
-        panel.querySelector('.wx-panel__cond').textContent = 'Weather feed offline';
-        panel.querySelector('.wx-panel__foot').textContent = String(err.message || err);
+        badge.classList.remove('is-loading');
+        badge.classList.add('is-error');
+        badge.querySelector('.wx-badge__temp').textContent = '—';
+        badge.querySelector('.wx-badge__tag').textContent = 'offline';
+        badge.title = String(err.message || err);
         console.warn('[weather-fx]', err);
         return null;
       }
@@ -611,10 +557,10 @@
     return {
       data,
       refresh,
-      stop() {
+      stop: function () {
         clearInterval(timer);
         fx.destroy();
-        panel.remove();
+        badge.remove();
       },
     };
   }
